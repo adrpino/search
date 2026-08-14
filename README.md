@@ -1,6 +1,6 @@
 # search
 
-`search` is a high-performance CLI utility written in Rust that executes grounded Google Search queries via the Gemini API (`gemini-3.6-flash` by default).
+`search` is a high-performance CLI utility written in Rust that executes grounded Google Search queries via the Gemini API (`gemini-3.7-flash` by default).
 
 It provides real-time web-grounded AI search results complete with inline citation markers, source metadata (titles and URLs), and structured JSON or live streaming output options.
 
@@ -62,9 +62,10 @@ search "What are the latest features in Rust?"
 | `<QUERY>` | The search query string (required). |
 | `-s`, `--stream` | Stream human-readable response in real-time to standard output. |
 | `--compact` | Output single-line compact JSON instead of pretty-printed JSON. |
-| `-m`, `--model <MODEL>` | Gemini model ID (default: `gemini-3.6-flash`). |
+| `-m`, `--model <MODEL>` | Gemini model ID (default: `gemini-3.7-flash`). |
 | `--api-key <KEY>` | Gemini API Key (overrides env vars). |
 | `--raw` | Print the unmodified raw JSON response from the Gemini API. |
+| `--stats` | Display search usage statistics and estimated costs. |
 
 ### Examples
 
@@ -80,7 +81,7 @@ search --compact "Rust async trait status"
 
 #### Custom Model Selection
 ```bash
-search -m gemini-3.6-pro "Explain quantum key distribution"
+search -m gemini-3.1-pro "Explain quantum key distribution"
 ```
 
 ---

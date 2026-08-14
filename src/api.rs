@@ -1,8 +1,54 @@
-use crate::types::{ErrorOutput, RequestBody};
+use crate::types::{ErrorOutput, RequestBody, SearchOutput, SearchSource, UsageMetadata};
 use futures_util::StreamExt;
 use serde::Serialize;
 use std::io::{self, Write};
 use std::process::exit;
+
+pub fn parse_search_response(query: &str, res_json: &serde_json::Value) -> SearchOutput {
+    let candidate = &res_json["candidates"][0];
+    let raw_answer = candidate["content"]["parts"][0]["text"]
+        .as_str()
+        .unwrap_or("")
+        .to_string();
+
+    let grounding_meta = &candidate["groundingMetadata"];
+
+    let mut sources = Vec::new();
+    if let Some(chunks) = grounding_meta["groundingChunks"].as_array() {
+        for (i, chunk) in chunks.iter().enumerate() {
+            let title = chunk["web"]["title"]
+                .as_str()
+                .unwrap_or("Untitled")
+                .to_string();
+            let url = chunk["web"]["uri"].as_str().unwrap_or("").to_string();
+            sources.push(SearchSource {
+                index: i + 1,
+                title,
+                url,
+            });
+        }
+    }
+
+    let answer = if let Some(supports) = grounding_meta["groundingSupports"].as_array() {
+        insert_citations(&raw_answer, supports)
+    } else {
+        raw_answer
+    };
+
+    let usage = res_json.get("usageMetadata").map(|u| UsageMetadata {
+        prompt_tokens: u["promptTokenCount"].as_u64().unwrap_or(0),
+        candidates_tokens: u["candidatesTokenCount"].as_u64().unwrap_or(0),
+        thoughts_tokens: u["thoughtsTokenCount"].as_u64().unwrap_or(0),
+        total_tokens: u["totalTokenCount"].as_u64().unwrap_or(0),
+    });
+
+    SearchOutput {
+        query: query.to_string(),
+        answer,
+        sources,
+        usage_metadata: usage,
+    }
+}
 
 pub fn insert_citations(text: &str, supports: &[serde_json::Value]) -> String {
     struct Insertion {
@@ -170,5 +216,105 @@ mod tests {
         ]);
         let result = insert_citations(text, supports.as_array().unwrap());
         assert_eq!(result, "Hello world[1].");
+    }
+
+    #[test]
+    fn test_insert_citations_multiple_sources() {
+        let text = "First claim and second claim.";
+        let supports = serde_json::json!([
+            {
+                "segment": { "endIndex": 11 },
+                "groundingChunkIndices": [0, 1]
+            },
+            {
+                "segment": { "endIndex": 28 },
+                "groundingChunkIndices": [2]
+            }
+        ]);
+        let result = insert_citations(text, supports.as_array().unwrap());
+        assert_eq!(result, "First claim[1][2] and second claim[3].");
+    }
+
+    #[test]
+    fn test_insert_citations_empty_supports() {
+        let text = "Unreferenced text.";
+        let supports = serde_json::json!([]);
+        let result = insert_citations(text, supports.as_array().unwrap());
+        assert_eq!(result, "Unreferenced text.");
+    }
+
+    #[test]
+    fn test_insert_citations_utf8_multibyte() {
+        let text = "España y Japón tienen tecnología.";
+        let byte_len_first = "España y Japón".len();
+        let supports = serde_json::json!([
+            {
+                "segment": { "endIndex": byte_len_first },
+                "groundingChunkIndices": [0]
+            }
+        ]);
+        let result = insert_citations(text, supports.as_array().unwrap());
+        assert_eq!(result, "España y Japón[1] tienen tecnología.");
+    }
+
+    #[test]
+    fn test_insert_citations_out_of_bounds() {
+        let text = "Short";
+        let supports = serde_json::json!([
+            {
+                "segment": { "endIndex": 999 },
+                "groundingChunkIndices": [0]
+            }
+        ]);
+        let result = insert_citations(text, supports.as_array().unwrap());
+        assert_eq!(result, "Short[1]");
+    }
+
+    #[test]
+    fn test_parse_search_response_full_structure() {
+        let sample_response = serde_json::json!({
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [
+                            { "text": "Rust is blazing fast." }
+                        ]
+                    },
+                    "groundingMetadata": {
+                        "groundingChunks": [
+                            {
+                                "web": {
+                                    "title": "Rust Lang",
+                                    "uri": "https://www.rust-lang.org"
+                                }
+                            }
+                        ],
+                        "groundingSupports": [
+                            {
+                                "segment": { "endIndex": 20 },
+                                "groundingChunkIndices": [0]
+                            }
+                        ]
+                    }
+                }
+            ],
+            "usageMetadata": {
+                "promptTokenCount": 25,
+                "candidatesTokenCount": 15,
+                "thoughtsTokenCount": 0,
+                "totalTokenCount": 40
+            }
+        });
+
+        let output = parse_search_response("Rust speed", &sample_response);
+        assert_eq!(output.query, "Rust speed");
+        assert_eq!(output.answer, "Rust is blazing fast[1].");
+        assert_eq!(output.sources.len(), 1);
+        assert_eq!(output.sources[0].title, "Rust Lang");
+        assert_eq!(output.sources[0].url, "https://www.rust-lang.org");
+        assert!(output.usage_metadata.is_some());
+        let usage = output.usage_metadata.unwrap();
+        assert_eq!(usage.total_tokens, 40);
+        assert_eq!(usage.prompt_tokens, 25);
     }
 }

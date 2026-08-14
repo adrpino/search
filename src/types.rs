@@ -6,10 +6,11 @@ use serde::{Deserialize, Serialize};
     name = "search",
     author,
     version,
-    about = "Grounded Google Search CLI using Gemini API"
+    about = "High-performance CLI for real-time web-grounded Google Search queries via the Gemini API",
+    after_help = "Examples:\n  search \"Latest Rust 2024 features\"            # Pretty-printed JSON with inline citations\n  search --compact \"Current price of Bitcoin\"    # Single-line compact JSON for scripts & LLMs\n  search -s \"Who won the last Champions League\"  # Stream live human-readable output to terminal\n  search -m gemini-3.1-pro \"Deep technical topic\" # Use a specific model\n  search --stats                                 # View total searches and estimated costs"
 )]
 pub struct Args {
-    /// Search query
+    /// Search query string
     #[arg(required_unless_present = "stats")]
     pub query: Vec<String>,
 
@@ -18,22 +19,22 @@ pub struct Args {
     pub api_key: Option<String>,
 
     /// Gemini Model ID
-    #[arg(short, long, default_value = "gemini-3.6-flash")]
+    #[arg(short, long, default_value = "gemini-3.7-flash")]
     pub model: String,
 
     /// Stream human-readable response directly to terminal in real-time
     #[arg(short, long, default_value_t = false)]
     pub stream: bool,
 
-    /// Output compact JSON instead of pretty-printed JSON
+    /// Output compact single-line JSON instead of pretty-printed JSON
     #[arg(long, default_value_t = false)]
     pub compact: bool,
 
-    /// Output raw response from Gemini API
+    /// Output raw unmodified response JSON from Gemini API
     #[arg(long, default_value_t = false)]
     pub raw: bool,
 
-    /// Display search usage statistics
+    /// Display search usage statistics and estimated costs
     #[arg(long, default_value_t = false)]
     pub stats: bool,
 }
@@ -96,4 +97,44 @@ pub struct Part {
 pub struct Tool {
     #[serde(rename = "googleSearch")]
     pub google_search: serde_json::Value,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_args_default_model_and_flags() {
+        let args = Args::try_parse_from(["search", "Rust", "programming"]).unwrap();
+        assert_eq!(
+            args.query,
+            vec!["Rust".to_string(), "programming".to_string()]
+        );
+        assert_eq!(args.model, "gemini-3.7-flash");
+        assert!(!args.stream);
+        assert!(!args.compact);
+        assert!(!args.raw);
+        assert!(!args.stats);
+    }
+
+    #[test]
+    fn test_args_custom_model_and_compact() {
+        let args =
+            Args::try_parse_from(["search", "-m", "gemini-3.1-pro", "--compact", "query"]).unwrap();
+        assert_eq!(args.model, "gemini-3.1-pro");
+        assert!(args.compact);
+    }
+
+    #[test]
+    fn test_args_stats_flag_without_query() {
+        let args = Args::try_parse_from(["search", "--stats"]).unwrap();
+        assert!(args.stats);
+        assert!(args.query.is_empty());
+    }
+
+    #[test]
+    fn test_args_stream_flag() {
+        let args = Args::try_parse_from(["search", "-s", "live search"]).unwrap();
+        assert!(args.stream);
+    }
 }

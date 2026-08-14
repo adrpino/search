@@ -1,6 +1,6 @@
 # AGENTS.md - Development & AI Agent Guidelines for `search`
 
-This repository contains **`search`**, a high-performance Rust CLI utility that executes grounded Google Search queries via the Gemini API (`gemini-3.6-flash` by default) with real-time streaming and inline source citations.
+This repository contains **`search`**, a high-performance Rust CLI utility that executes grounded Google Search queries via the Gemini API (`gemini-3.7-flash` by default) with real-time streaming and inline source citations.
 
 ---
 
