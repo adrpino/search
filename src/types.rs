@@ -15,7 +15,7 @@ pub struct Args {
     pub query: Vec<String>,
 
     /// Gemini API Key (defaults to GEMINI_API_KEY or GOOGLE_API_KEY env var)
-    #[arg(long, env = "GEMINI_API_KEY")]
+    #[arg(long, env = "GEMINI_API_KEY", hide_env_values = true)]
     pub api_key: Option<String>,
 
     /// Gemini Model ID
